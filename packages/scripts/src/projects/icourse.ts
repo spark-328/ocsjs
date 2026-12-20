@@ -138,6 +138,11 @@ export const ICourseProject = Project.create({
 						title: '是否开启随堂测验自动答题，默认关闭，测试时只需点击即可完成测验，但这里保留选项防止需要开启。'
 					},
 					defaultValue: false
+				},
+				seekVideoEnd: {
+					label: '进入视频后跳到片尾',
+					attrs: { type: 'checkbox' },
+					defaultValue: true
 				}
 			},
 			oncomplete() {
@@ -199,7 +204,7 @@ export const ICourseProject = Project.create({
 
 							if (isJob('u-icon-video')) {
 								await waitForElement('video, audio');
-								await watchMedia(this.cfg.playbackRate, this.cfg.volume);
+								await watchMedia(this.cfg.playbackRate, this.cfg.volume, this.cfg.seekVideoEnd);
 								$msg_and_log('info', '视频学习完成');
 							} else if (isJob('u-icon-doc')) {
 								await waitForElement('.ux-pdf-reader');
@@ -393,6 +398,11 @@ export const ICourseProject = Project.create({
 						title: '是否开启随堂测验自动答题，默认关闭，测试时只需点击即可完成测验，但这里保留选项防止需要开启。'
 					},
 					defaultValue: false
+				},
+				seekVideoEnd: {
+					label: '进入视频后跳到片尾',
+					attrs: { type: 'checkbox' },
+					defaultValue: true
 				}
 			},
 			methods() {
@@ -448,7 +458,7 @@ export const ICourseProject = Project.create({
 								}
 								if (isVideoJob) {
 									await waitForElement('video, audio');
-									await watchMedia(this.cfg.playbackRate, this.cfg.volume);
+									await watchMedia(this.cfg.playbackRate, this.cfg.volume, this.cfg.seekVideoEnd);
 									return $message.info('视频学习完成，准备跳转下一章');
 								}
 
@@ -1014,7 +1024,7 @@ function chapter_v2(
 	return worker;
 }
 
-async function watchMedia(playbackRate: number, volume: number) {
+async function watchMedia(playbackRate: number, volume: number, seekVideoEnd: boolean) {
 	return new Promise<void>((resolve, reject) => {
 		// 部分用户视频加载很慢，这里等待一下
 		waitForMedia()
@@ -1023,6 +1033,22 @@ async function watchMedia(playbackRate: number, volume: number) {
 				video.volume = volume;
 
 				state.currentMedia = video;
+
+				if (seekVideoEnd && video.tagName === 'VIDEO') {
+					const seekToEnd = () => {
+						if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.seekable.length) return;
+						if (video.seekable.end(video.seekable.length - 1) < video.duration) return;
+						video.removeEventListener('playing', seekToEnd);
+						video.removeEventListener('timeupdate', seekToEnd);
+						try {
+							video.currentTime = video.duration;
+						} catch {
+							// 不允许拖动时保持原来的播放流程。
+						}
+					};
+					video.addEventListener('playing', seekToEnd);
+					video.addEventListener('timeupdate', seekToEnd);
+				}
 
 				playMedia(() => video?.play());
 
